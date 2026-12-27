@@ -92,9 +92,10 @@ internal fun SettingsPage(app: CoffeeApp, s: Session, update: UpdateState, open:
             HorizontalDivider()
             Hint(stringResource(R.string.tile_hint))
             if (Build.VERSION.SDK_INT >= 33) {
+                val tileLabel = stringResource(R.string.app_name)
                 FilledTonalButton(onClick = {
                     context.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
-                        ComponentName(context, CoffeeTile::class.java), context.getString(R.string.app_name),
+                        ComponentName(context, CoffeeTile::class.java), tileLabel,
                         AndroidIcon.createWithResource(context, R.drawable.ic_cup),
                         context.mainExecutor,
                     ) { result ->
