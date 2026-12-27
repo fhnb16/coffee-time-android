@@ -2,10 +2,9 @@
 set -euo pipefail
 mkdir -p logs
 sudo chmod 666 /dev/kvm
-sdkmanager "cmdline-tools;23.0"
-export PATH="$ANDROID_HOME/cmdline-tools/23.0/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export PATH="$ANDROID_HOME/emulator:$PATH"
 image="system-images;android-$API;default;x86_64"
-sdkmanager "emulator" "platform-tools" "$image"
+command -v avdmanager adb emulator
 echo no | avdmanager create avd --force --name coffee --package "$image"
 emulator -avd coffee -no-window -no-audio -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect -camera-back none -memory 2048 >logs/emulator.log 2>&1 &
