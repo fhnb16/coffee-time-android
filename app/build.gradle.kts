@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "ru.fhnb.coffeetime"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     defaultConfig {
         applicationId = "ru.fhnb.coffeetime"
         minSdk = 26

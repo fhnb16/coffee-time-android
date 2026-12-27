@@ -22,16 +22,32 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v5
-      - name: Install Android 17
+      - name: Install Android 17 SDK 37.2
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: 'platforms;android-37.0 build-tools;36.0.0'
+          packages: 'platforms;android-37.2 build-tools;36.0.0'
       - name: Check Android SDK
         run: |
           command -v sdkmanager
-          ls -l "$ANDROID_HOME/platforms/android-37.0/android.jar" "$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          ls -l "$ANDROID_HOME/platforms/android-37.2/android.jar" "$ANDROID_HOME/build-tools/36.0.0/aapt2"
       - name: Test, lint and assemble
-        run: bash gradlew --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/gradle.log"
+          bash gradlew --console=plain --stacktrace :app:testDebugUnitTest :app:lintDebug \
+            :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease 2>&1 | tee "$log" || {
+              status=$?
+              # Expose the compiler or dependency error in the public check annotations.
+              awk '
+                /^\* What went wrong:/ { reason = 1; next }
+                /^\* (Try|Exception is):/ { reason = 0 }
+                (/^e: / || reason) && NF && ++count <= 12 {
+                  gsub(/%/, "%25")
+                  print "::error title=Gradle::" substr($0, 1, 600)
+                }
+              ' "$log"
+              exit "$status"
+            }
       - uses: actions/upload-artifact@v6
         if: always()
         with:
