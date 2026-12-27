@@ -1,0 +1,9 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/launch</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <color name="launch">#FFF8F3</color>
+    <color name="coffee">#643F30</color>
+</resources>

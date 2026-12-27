@@ -1,0 +1,144 @@
+name: Android
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  COFFEE_VERSION: ${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Install Android 17
+        run: |
+          sdkmanager "cmdline-tools;23.0"
+          "$ANDROID_HOME/cmdline-tools/23.0/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Test, lint and assemble
+        run: bash gradlew --stacktrace :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: app/build/reports/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  device:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['27', '33', '37.0']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: apks
+      - name: Run instrumentation on Android API ${{ matrix.api }}
+        env:
+          API: ${{ matrix.api }}
+        run: bash ci/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-${{ matrix.api }}
+          path: logs/
+
+  publish:
+    needs: [build, device]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: coffee-releases
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: apks
+      - name: Check release identity
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v1.0.$COFFEE_VERSION"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            test "$(git rev-list -n1 "$tag")" = "$GITHUB_SHA" || { echo "::error::Tag collision"; exit 1; }
+            if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == false ]]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Sign and validate the APK
+        if: steps.release.outputs.skip != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -eu
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64 secret}"
+          : "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD secret}"
+          : "${KEY_ALIAS:?Missing KEY_ALIAS secret}"
+          : "${KEY_PASSWORD:?Missing KEY_PASSWORD secret}"
+          sdkmanager "build-tools;36.0.0"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          file="Coffee-Time-1.0.$COFFEE_VERSION.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$file" apks/release/app-release-unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs "$file"
+          "$tools/aapt2" dump badging "$file" > badging.txt
+          grep -F "package: name='ru.fhnb.coffeetime' versionCode='$COFFEE_VERSION' versionName='1.0.$COFFEE_VERSION'" badging.txt
+          sha256sum "$file" > "$file.sha256"
+      - name: Publish release
+        if: steps.release.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="v1.0.$COFFEE_VERSION"
+          file="Coffee-Time-1.0.$COFFEE_VERSION.apk"
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+            sed -n 's/^v1\.0\.\([0-9]*\)$/\1/p' | sort -n | tail -1)
+          mark=true
+          if (( ${latest:-0} > COFFEE_VERSION )); then mark=false; fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --generate-notes --title "Coffee Time 1.0.$COFFEE_VERSION"
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release upload "$tag" "$file" "$file.sha256" --clobber
+          gh release edit "$tag" --draft=false --latest="$mark"

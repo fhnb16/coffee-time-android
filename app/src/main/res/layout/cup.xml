@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_off" android:orientation="horizontal" android:gravity="center" android:padding="6dp">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp"
+        android:src="@drawable/ic_cup" android:contentDescription="@null" />
+</LinearLayout>

@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_off" android:orientation="horizontal" android:gravity="center" android:padding="6dp">
+    <ImageView android:layout_width="32dp" android:layout_height="32dp"
+        android:src="@drawable/ic_cup" android:contentDescription="@null" />
+    <TextView android:id="@+id/caption" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="6dp" android:text="@string/idle" android:textColor="#FFFFFF"
+        android:textSize="13sp" android:maxLines="2" android:ellipsize="end" />
+    <Chronometer android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="6dp" android:textColor="#FFFFFF" android:textSize="14sp"
+        android:visibility="gone" android:countDown="true" />
+</LinearLayout>
